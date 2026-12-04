@@ -18,6 +18,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	crmetrics "sigs.k8s.io/controller-runtime/pkg/metrics"
+
+	"github.com/nvidia/nvsentinel/commons/pkg/ruleset"
 )
 
 // CR Status constants for event processing metrics
@@ -28,6 +30,8 @@ const (
 	CRStatusCreated = "created"
 	CRStatusSkipped = "skipped"
 	CRStatusWaiting = "waiting"
+	// CRStatusStopped counts events that a stop rule set matched. They get no CR.
+	CRStatusStopped = "stopped"
 )
 
 var (
@@ -61,6 +65,21 @@ var (
 		},
 		[]string{"action", labelNodeName},
 	)
+
+	// CurrentRemediationStoppedNodes is 1 while a node's state label is remediation-stopped.
+	// RemediationStoppedNodesGauge sets it from the live label and deletes the series when the
+	// label changes or the node is deleted, so a restart rebuilds it.
+	CurrentRemediationStoppedNodes = promauto.With(crmetrics.Registry).NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "fault_remediation_current_remediation_stopped_nodes",
+			Help: "Nodes whose state label is remediation-stopped. The series is absent for every other state.",
+		},
+		[]string{labelNodeName},
+	)
+
+	// RuleSets counts the wins and the evaluation errors of each stop rule set.
+	// fault-remediation serves only the controller-runtime registry.
+	RuleSets = ruleset.NewMetrics("fault-remediation", ruleset.WithRegisterer(crmetrics.Registry))
 
 	// Performance Metrics
 	EventHandlingDuration = promauto.With(crmetrics.Registry).NewHistogram(
